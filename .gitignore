@@ -1,0 +1,4 @@
+# パスワードを含むので絶対にコミットしない（config.example.json をコピーして作る）
+config.json
+logs/
+node_modules/

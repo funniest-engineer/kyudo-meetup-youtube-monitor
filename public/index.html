@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配信モニター</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f3f1; --surface: #fcfcfb; --border: #dddcd6; --grid: #e7e6e1;
+  --text: #0b0b0b; --text2: #52514e; --muted: #85847d;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --good: #14804f; --warn: #a86400; --crit: #c8322f; --idle: #6b6a65;
+  --good-bg: #e0f3ea; --warn-bg: #fbeed3; --crit-bg: #fbe1e0; --idle-bg: #e9e8e4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111110; --surface: #1a1a19; --border: #33332f; --grid: #2a2a27;
+    --text: #f0efec; --text2: #c3c2b7; --muted: #8d8c84;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --good: #4cc38a; --warn: #e2a336; --crit: #f07674; --idle: #a3a29a;
+    --good-bg: #173326; --warn-bg: #3a2c10; --crit-bg: #3f1c1b; --idle-bg: #2a2a27;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+h1 { font-size: 18px; margin: 0 8px 0 0; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.crit { background: var(--crit-bg); color: var(--crit); }
+.pill.idle { background: var(--idle-bg); color: var(--idle); }
+.clock { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
+.notice { background: var(--warn-bg); color: var(--text); border-left: 4px solid var(--warn); padding: 8px 12px; border-radius: 4px; margin-bottom: 8px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tile .label { color: var(--text2); font-size: 12px; }
+.tile .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.tile .value small { font-size: 13px; font-weight: 400; color: var(--text2); margin-left: 3px; }
+.tile .sub { color: var(--muted); font-size: 12px; min-height: 18px; }
+.tile.alert { border-color: var(--crit); }
+.tile.alert .value { color: var(--crit); }
+.control { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+.control h2 { font-size: 14px; margin: 0; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper output { font-size: 24px; font-weight: 650; min-width: 120px; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper output small { font-size: 13px; font-weight: 400; color: var(--text2); }
+button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--text2); }
+button:disabled { opacity: .45; cursor: default; }
+button.big { font-size: 22px; width: 52px; height: 44px; padding: 0; font-weight: 600; }
+button.primary { background: var(--s1); border-color: var(--s1); color: #fff; font-weight: 600; }
+button.danger { border-color: var(--crit); color: var(--crit); font-weight: 600; }
+button.on { background: var(--text); color: var(--surface); border-color: var(--text); }
+.hint { color: var(--muted); font-size: 12px; flex-basis: 100%; }
+#msg { font-weight: 600; }
+.ranges { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: var(--text2); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 12px; }
+.chart h3 { margin: 0; font-size: 14px; }
+.chart .desc { color: var(--muted); font-size: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 2px; color: var(--text2); font-size: 12px; }
+.legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+.legend i.dash { border-top-style: dashed; }
+.plot { position: relative; height: 220px; }
+.plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.18); display: none; font-variant-numeric: tabular-nums; }
+.tip b { font-weight: 650; }
+.tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+footer { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.presets { display: flex; gap: 8px; }
+.preset { display: flex; flex-direction: column; align-items: center; min-width: 140px; padding: 6px 14px; line-height: 1.25; }
+.preset b { font-size: 18px; }
+.preset small { font-size: 11px; color: var(--text2); }
+.preset.active, .preset.active:disabled { opacity: 1; background: var(--s1); border-color: var(--s1); color: #fff; }
+.preset.active small { color: #fff; }
+.chead { display: block; }
+.ranges { display: flex; align-items: center; gap: 6px; margin-bottom: 0; }
+.ranges button { padding: 3px 10px; }
+canvas { touch-action: pan-y; }
+
+/* 横長の画面（タブレット・PC）: スクロールなしで1画面に収める */
+@media (min-width: 700px) and (orientation: landscape) {
+  body { font-size: 13px; line-height: 1.35; }
+  main { min-height: 100dvh; max-width: none; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
+  header { margin: 0; gap: 4px 8px; flex: none; flex-wrap: nowrap; }
+  h1 { font-size: 15px; margin: 0 4px 0 0; white-space: nowrap; }
+  .pill { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
+  .ranges { margin-left: 8px; gap: 4px; font-size: 12px; white-space: nowrap; }
+  .ranges button { padding: 2px 8px; font-size: 12px; }
+  .clock { white-space: nowrap; font-size: 12px; }
+  #notices { flex: none; display: flex; flex-direction: column; gap: 3px; }
+  .notice { margin: 0; padding: 3px 8px; font-size: 12px; }
+  .card { padding: 5px 10px; border-radius: 6px; }
+  .tiles { grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 0; flex: none; }
+  .tile .label { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .value { font-size: 20px; line-height: 1.15; white-space: nowrap; }
+  .tile .value small { font-size: 11px; margin-left: 2px; }
+  .tile .sub { font-size: 10px; min-height: 0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .control { margin: 0; gap: 4px 10px; flex: none; }
+  .control h2 { font-size: 13px; white-space: nowrap; }
+  button { padding: 3px 10px; font-size: 12px; }
+  button.big { width: 40px; height: 34px; font-size: 20px; }
+  .presets { gap: 6px; }
+  .preset { min-width: 120px; padding: 3px 12px; }
+  .preset b { font-size: 16px; }
+  .hint { flex: 1 1 180px; font-size: 11px; }
+  .charts { flex: 1 1 auto; min-height: 230px; gap: 6px; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .chart { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .chead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+  .chart h3 { font-size: 12px; }
+  .chart .desc { display: none; }
+  .legend { margin: 0; font-size: 11px; gap: 0 10px; }
+  .plot { flex: 1 1 auto; height: auto; min-height: 0; }
+  footer { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>配信モニター</h1>
+    <span id="pillObs" class="pill idle">OBS: 確認中</span>
+    <span id="pillRouter" class="pill idle">ルーター: 確認中</span>
+    <span id="pillSrv" class="pill idle" hidden></span>
+    <span class="ranges">表示
+      <button data-min="5">5分</button><button data-min="15" class="on">15分</button><button data-min="60">60分</button><button data-min="180">3時間</button>
+    </span>
+    <span class="clock" id="clock"></span>
+  </header>
+  <div id="notices"></div>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card control">
+    <h2>画質切替</h2>
+    <div class="presets" id="presets"></div>
+    <span id="msg"></span>
+    <div class="hint" id="curSet">—</div>
+  </section>
+
+  <section class="charts" id="charts"></section>
+  <footer>サンプル間隔 <span id="iv">—</span> 秒 ／ CSV ログはサーバーPCの logs フォルダに保存されます</footer>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fmtK = (v) => (v == null ? '—' : Math.round(v).toLocaleString());
+const fmtTime = (t) => new Date(t).toLocaleTimeString('ja-JP', { hour12: false });
+
+const CHARTS = [
+  { id: 'bitrate', title: 'OBS 配信ビットレート', desc: 'OBS が実際に送出できた量（映像＋音声）。設定値を大きく下回り続けるなら回線が詰まっています', unit: 'kbps', zero: true,
+    series: [{ key: 'kbps', label: '実測（送出）', color: '--s1' }, { key: 'set', label: '映像の設定値', color: '--s2', dash: true, step: true }] },
+  { id: 'drops', title: 'フレームドロップ（直近1分間の合計）', desc: 'ネットワーク起因が増える＝上り帯域不足。エンコード／レンダリング遅延はPC負荷が原因', unit: 'フレーム', zero: true,
+    series: [{ key: 'nd60', label: 'ネットワーク起因', color: '--s1' }, { key: 'ed60', label: 'エンコード遅延', color: '--s2' }, { key: 'rd60', label: 'レンダリング遅延', color: '--s3' }] },
+  { id: 'traffic', title: 'UD-LTA 通信量', desc: 'ルーターの 4G 回線を実際に流れた量', unit: 'kbps', zero: true,
+    series: [{ key: 'up', label: 'アップロード', color: '--s1' }, { key: 'down', label: 'ダウンロード', color: '--s2' }] },
+  { id: 'signal', title: 'Rakuten 4G 電波強度', desc: 'RSRP: −90 以上は良好、−105 以下は弱い、−115 以下は不安定', unit: 'dBm', zero: false,
+    series: [{ key: 'rsrp', label: 'RSRP', color: '--s1' }] },
+];
+
+let all = [];
+let rangeMin = 15;
+let hoverT = null;
+let last = null;       // 最新のサーバー応答
+let lastOk = 0;
+
+// ------------------------------------------------------------ グラフ
+for (const c of CHARTS) {
+  const el = document.createElement('div');
+  el.className = 'card chart';
+  el.innerHTML = `<div class="chead"><h3 title="${c.desc}">${c.title}</h3>` +
+    (c.series.length > 1 ? `<div class="legend">${c.series.map((s) => `<span><i class="${s.dash ? 'dash' : ''}" style="border-color:var(${s.color})"></i>${s.label}</span>`).join('')}</div>` : '') + `</div><div class="desc">${c.desc}</div>` +
+    `<div class="plot"><canvas></canvas><div class="tip"></div></div>`;
+  $('charts').appendChild(el);
+  c.canvas = el.querySelector('canvas');
+  c.tip = el.querySelector('.tip');
+  c.canvas.addEventListener('pointermove', (e) => {
+    const r = c.canvas.getBoundingClientRect();
+    const g = c.geom;
+    if (!g) return;
+    hoverT = g.t0 + ((e.clientX - r.left - g.l) / g.w) * (g.t1 - g.t0);
+    drawAll();
+  });
+  c.canvas.addEventListener('pointerleave', () => { hoverT = null; drawAll(); });
+}
+
+function niceTicks(lo, hi, n) {
+  const span = hi - lo || 1;
+  const raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return { step, ticks: out };
+}
+
+function nearest(data, t) {
+  let lo = 0, hi = data.length - 1;
+  if (hi < 0) return null;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (data[m].t < t) lo = m; else hi = m; }
+  return Math.abs(data[lo].t - t) <= Math.abs(data[hi].t - t) ? data[lo] : data[hi];
+}
+
+function draw(c, data, t0, t1) {
+  const cv = c.canvas, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const x = cv.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const l = 52, r = 12, top = 22, b = 24, w = W - l - r, h = H - top - b;
+  c.geom = { l, w, t0, t1 };
+  x.font = '11px "Segoe UI", "Yu Gothic UI", sans-serif';
+
+  let lo = Infinity, hi = -Infinity, has = false;
+  for (const p of data) for (const s of c.series) { const v = p[s.key]; if (v != null) { has = true; if (v < lo) lo = v; if (v > hi) hi = v; } }
+  if (!has) { lo = 0; hi = 1; }
+  if (c.zero) { lo = 0; hi = Math.max(hi * 1.1, c.id === 'drops' ? 5 : 100); }
+  else { const pad = Math.max(2, (hi - lo) * 0.15); lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad); }
+  const { ticks } = niceTicks(lo, hi, 4);
+  const X = (t) => l + ((t - t0) / (t1 - t0)) * w;
+  const Y = (v) => top + h - ((v - lo) / (hi - lo)) * h;
+
+  // 目盛り
+  x.strokeStyle = css('--grid'); x.fillStyle = css('--muted'); x.lineWidth = 1;
+  x.textAlign = 'right'; x.textBaseline = 'middle';
+  for (const v of ticks) {
+    const y = Math.round(Y(v)) + 0.5;
+    x.beginPath(); x.moveTo(l, y); x.lineTo(l + w, y); x.stroke();
+    x.fillText(fmtK(v), l - 6, y);
+  }
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  const spanMin = (t1 - t0) / 60000;
+  const stepMin = [1, 2, 5, 10, 15, 30, 60].find((m) => spanMin / m <= 6) || 60;
+  const d0 = new Date(t0); d0.setSeconds(0, 0);
+  for (let t = d0.getTime(); t <= t1; t += 60000) {
+    const d = new Date(t);
+    if (t < t0 || (d.getHours() * 60 + d.getMinutes()) % stepMin) continue;
+    x.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, X(t), top + h + 6);
+  }
+  x.textAlign = 'left'; x.textBaseline = 'top';
+  x.fillText(c.unit, 2, 0);
+
+  if (!has) {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = css('--muted');
+    x.font = '13px "Segoe UI", "Yu Gothic UI", sans-serif';
+    x.fillText('データなし', l + w / 2, top + h / 2);
+  }
+
+  // 線（データが途切れた所では線も切る）
+  const gapMs = (last ? last.interval : 2000) * 3;
+  x.save(); x.beginPath(); x.rect(l, top - 2, w, h + 4); x.clip();
+  for (const s of c.series) {
+    x.strokeStyle = css(s.color); x.lineWidth = 2; x.lineJoin = 'round';
+    x.setLineDash(s.dash ? [5, 4] : []);
+    x.beginPath();
+    let prev = null;
+    for (const p of data) {
+      const v = p[s.key];
+      if (v == null) continue;
+      const px = X(p.t), py = Y(v);
+      if (!prev || p.t - prev.t > gapMs) x.moveTo(px, py);
+      else { if (s.step) x.lineTo(px, prev.y); x.lineTo(px, py); }
+      prev = { t: p.t, y: py };
+    }
+    x.stroke();
+  }
+  x.setLineDash([]);
+  x.restore();
+
+  // ホバー（全グラフで同じ時刻を指す）
+  const p = hoverT != null && hoverT >= t0 && hoverT <= t1 ? nearest(data, hoverT) : null;
+  if (!p) { c.tip.style.display = 'none'; return; }
+  const px = X(p.t);
+  x.strokeStyle = css('--muted'); x.lineWidth = 1;
+  x.beginPath(); x.moveTo(Math.round(px) + 0.5, top); x.lineTo(Math.round(px) + 0.5, top + h); x.stroke();
+  let rows = '';
+  for (const s of c.series) {
+    const v = p[s.key];
+    if (v == null) continue;
+    x.fillStyle = css(s.color); x.strokeStyle = css('--surface'); x.lineWidth = 2;
+    x.beginPath(); x.arc(px, Y(v), 4, 0, Math.PI * 2); x.fill(); x.stroke();
+    rows += `<div><i style="background:var(${s.color})"></i>${s.label}: <b>${Number(v).toLocaleString()}</b> ${c.unit}</div>`;
+  }
+  c.tip.innerHTML = `<div>${fmtTime(p.t)}</div>${rows || '<div>データなし</div>'}`;
+  c.tip.style.display = 'block';
+  const tw = c.tip.offsetWidth;
+  c.tip.style.left = (px + 12 + tw > W ? px - 12 - tw : px + 12) + 'px';
+}
+
+function drawAll() {
+  const t1 = last ? last.now : Date.now();
+  const t0 = t1 - rangeMin * 60000;
+  let i = 0;
+  while (i < all.length && all[i].t < t0) i++;
+  const data = all.slice(Math.max(0, i - 1));
+  for (const c of CHARTS) draw(c, data, t0, t1);
+}
+window.addEventListener('resize', drawAll);
+new ResizeObserver(drawAll).observe($('charts'));
+document.querySelectorAll('.ranges button').forEach((b) => b.addEventListener('click', () => {
+  rangeMin = Number(b.dataset.min);
+  document.querySelectorAll('.ranges button').forEach((o) => o.classList.toggle('on', o === b));
+  drawAll();
+}));
+
+// ------------------------------------------------------------ 表示更新
+function pill(el, cls, text) { el.className = 'pill ' + cls; el.textContent = text; }
+
+function tile(label, value, unit, sub, alert) {
+  return `<div class="card tile${alert ? ' alert' : ''}"><div class="label">${label}</div><div class="value">${value}<small>${unit}</small></div><div class="sub">${sub || ''}</div></div>`;
+}
+
+function render() {
+  const st = last.status, o = st.obs, r = st.router, s = all[all.length - 1] || {};
+  if (!o.connected) pill($('pillObs'), 'crit', '✕ OBS: 未接続');
+  else if (o.reconnecting) pill($('pillObs'), 'crit', '⚠ OBS: 再接続中');
+  else if (o.active) pill($('pillObs'), 'good', `● 配信中 ${String(o.timecode || '').split('.')[0]}`);
+  else pill($('pillObs'), 'idle', '■ OBS: 配信停止中');
+  if (r.connected) pill($('pillRouter'), 'good', '● ルーター: 取得中');
+  else pill($('pillRouter'), 'warn', '⚠ ルーター: 未取得');
+
+  const notes = [];
+  if (!o.connected && o.error) notes.push(o.error);
+  if (!r.connected && r.error) notes.push('ルーター: ' + r.error);
+  if (st.busy) notes.push(st.busy);
+  $('notices').innerHTML = notes.map((n) => `<div class="notice"></div>`).join('');
+  [...$('notices').children].forEach((el, i) => { el.textContent = notes[i]; });
+
+  const set = st.setting.vbitrate;
+  const pct = o.frameTotal ? ((o.dropTotal / o.frameTotal) * 100).toFixed(1) : null;
+  const low = s.kbps != null && set && s.kbps < set * 0.6;
+  $('tiles').innerHTML =
+    tile('送出ビットレート', fmtK(s.kbps), 'kbps', set ? `映像設定 ${set} kbps` : '', low) +
+    tile('ドロップ（直近1分）', s.nd60 ?? '—', 'フレーム', s.np60 != null ? `${s.np60}% ／ 輻輳 ${s.cong ?? 0}%` : '', s.nd60 > 0) +
+    tile('ドロップ（累計）', o.dropTotal ?? '—', 'フレーム', pct != null ? `${pct}%（全 ${o.frameTotal.toLocaleString()}）` : '') +
+    tile('アップロード', fmtK(s.up), 'kbps', 'UD-LTA') +
+    tile('ダウンロード', fmtK(s.down), 'kbps', 'UD-LTA') +
+    tile('電波 RSRP', s.rsrp ?? '—', 'dBm', [s.rsrq != null ? `RSRQ ${s.rsrq}` : '', s.sinr != null ? `SINR ${s.sinr}` : ''].filter(Boolean).join(' ／ '), s.rsrp != null && s.rsrp <= -115) +
+    tile('OBS', s.fps ?? '—', 'fps', s.cpu != null ? `CPU ${s.cpu}%` : '');
+
+  renderControl();
+  $('iv').textContent = last.interval / 1000;
+  drawAll();
+}
+
+// 画質プリセットのボタン（OBS のプロファイルを切り替える。配信中なら自動で再接続する）
+function renderControl() {
+  const st = last.status, box = $('presets');
+  if (!box.children.length) {
+    box.innerHTML = last.presets.map((p) =>
+      `<button class="preset" data-id="${p.id}"><b>${p.label}</b><small>${p.kbps.toLocaleString()} kbps ・ ${last.fps}fps</small></button>`).join('');
+  }
+  const ok = st.obs.connected && !st.busy;
+  for (const b of box.children) {
+    const on = st.setting.preset === b.dataset.id;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+    b.disabled = !ok || on;
+  }
+  const s = st.setting;
+  $('curSet').textContent = !s.profile ? '' : s.preset
+    ? `現在: ${s.res} ・ ${s.fps}fps ・ ${s.vbitrate.toLocaleString()} kbps ／ 切替時は配信を再接続（数秒途切れます）`
+    : `プリセット未適用（OBS プロファイル「${s.profile}」: ${s.res} ・ ${s.fps}fps）`;
+}
+
+$('presets').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (!b || b.disabled) return;
+  const p = last.presets.find((x) => x.id === b.dataset.id);
+  const live = last.status.obs.active;
+  if (last.confirmSwitch && !confirm(`${p.label}・${last.fps}fps・${p.kbps.toLocaleString()} kbps に切り替えます。` +
+    (live ? '\n配信を一度停止して再開始します（視聴者側は数秒途切れます）。' : '') + '\n実行しますか？')) return;
+  $('msg').textContent = '切替中…';
+  for (const x of $('presets').children) x.disabled = true;
+  try {
+    const res = await fetch('/api/preset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error);
+    $('msg').textContent = j.switched ? `✓ ${p.label} に切り替えました（${(j.ms / 1000).toFixed(1)} 秒）` : '✓ すでにこの設定です';
+  } catch (err) {
+    $('msg').textContent = '✕ ' + err.message;
+  }
+  poll();
+});
+
+// ------------------------------------------------------------ 取得
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const since = all.length ? all[all.length - 1].t : 0;
+    const res = await fetch('/api/data?since=' + since, { signal: AbortSignal.timeout(5000) });
+    last = await res.json();
+    all.push(...last.samples);
+    const cut = last.now - 181 * 60000;
+    while (all.length && all[0].t < cut) all.shift();
+    lastOk = Date.now();
+    $('pillSrv').hidden = true;
+    render();
+  } catch (e) {
+    $('pillSrv').hidden = false;
+    pill($('pillSrv'), 'crit', '✕ モニターサーバーに接続できません');
+  } finally {
+    polling = false;
+  }
+}
+setInterval(poll, 2000);
+setInterval(() => { $('clock').textContent = fmtTime(Date.now()); }, 500);
+poll();
+// PWA: Service Worker は HTTPS か localhost でのみ使える（http の LAN アドレスでは登録されない）
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>
